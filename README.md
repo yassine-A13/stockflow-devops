@@ -73,6 +73,10 @@ docker compose down -v
 
 Le conteneur applicatif utilise un utilisateur non privilégié. Les identifiants PostgreSQL viennent du fichier `.env`, qui est exclu de Git.
 
+## Intégration continue
+
+Le workflow GitHub Actions `.github/workflows/ci.yml` se lance sur chaque push vers `main` et sur les pull requests ciblant `main`. Il installe Java 21, exécute `mvn clean verify` et conserve les rapports JUnit et JaCoCo comme artefact pendant 14 jours. Le rapport de couverture est aussi généré localement dans `target/site/jacoco/index.html`.
+
 ## API
 
 | Méthode | URL | Description |
