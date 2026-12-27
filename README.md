@@ -44,6 +44,35 @@ java -jar target/stockflow-0.0.1-SNAPSHOT.jar
 
 L’API écoute par défaut sur `http://localhost:8080`.
 
+## Lancement avec Docker Compose
+
+Docker et le plugin Docker Compose doivent être installés. Copiez le fichier d’exemple, puis remplacez le mot de passe par une valeur locale :
+
+```powershell
+Copy-Item .env.example .env
+```
+
+```bash
+docker compose up --build -d
+docker compose ps
+```
+
+Compose démarre PostgreSQL, attend que sa vérification de santé réussisse, puis lance l’API. Consultez `http://localhost:8080/actuator/health` ou `http://localhost:8080/swagger-ui.html`.
+
+Pour arrêter l’application tout en conservant les données :
+
+```bash
+docker compose down
+```
+
+Pour supprimer aussi les données PostgreSQL locales :
+
+```bash
+docker compose down -v
+```
+
+Le conteneur applicatif utilise un utilisateur non privilégié. Les identifiants PostgreSQL viennent du fichier `.env`, qui est exclu de Git.
+
 ## API
 
 | Méthode | URL | Description |
