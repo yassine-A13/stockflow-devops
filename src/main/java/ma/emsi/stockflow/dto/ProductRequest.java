@@ -1,0 +1,18 @@
+package ma.emsi.stockflow.dto;
+
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+
+public record ProductRequest(
+        @NotBlank @Size(max = 150) String name,
+        @Size(max = 1000) String description,
+        @NotBlank @Size(max = 80) String reference,
+        @NotNull @DecimalMin("0.00") BigDecimal purchasePrice,
+        @NotNull @DecimalMin("0.00") BigDecimal sellingPrice,
+        @PositiveOrZero int quantity,
+        @PositiveOrZero int minimumStock) {
+}

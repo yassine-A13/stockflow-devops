@@ -1,0 +1,101 @@
+# StockFlow
+
+API REST de gestion de stock construite avec Java 21, Spring Boot 3.5, Maven et PostgreSQL.
+
+## Prérequis
+
+- JDK 21
+- Maven 3.6.3 ou supérieur
+- PostgreSQL 14 ou supérieur
+
+## Configuration locale
+
+Créez une base et un utilisateur PostgreSQL. Par exemple, depuis `psql` :
+
+```sql
+CREATE USER stockflow WITH PASSWORD 'changez-moi';
+CREATE DATABASE stockflow OWNER stockflow;
+```
+
+Configurez les variables avant de lancer l’application. Les valeurs suivantes utilisent PowerShell :
+
+```powershell
+$env:DB_URL = "jdbc:postgresql://localhost:5432/stockflow"
+$env:DB_USERNAME = "stockflow"
+$env:DB_PASSWORD = "votre-mot-de-passe"
+```
+
+Les noms acceptés sont `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `SERVER_PORT` et `DDL_AUTO`. Le schéma est mis à jour automatiquement en développement (`DDL_AUTO=update`). En production, définissez une stratégie de migration et réglez `DDL_AUTO=validate`.
+
+## Lancement
+
+Depuis la racine du projet :
+
+```bash
+mvn spring-boot:run
+```
+
+Pour construire le JAR et exécuter les tests :
+
+```bash
+mvn clean verify
+java -jar target/stockflow-0.0.1-SNAPSHOT.jar
+```
+
+L’API écoute par défaut sur `http://localhost:8080`.
+
+## API
+
+| Méthode | URL | Description |
+| --- | --- | --- |
+| GET | `/api/products` | Lister les produits |
+| GET | `/api/products/{id}` | Consulter un produit |
+| POST | `/api/products` | Créer un produit |
+| PUT | `/api/products/{id}` | Modifier les informations d’un produit (hors quantité) |
+| DELETE | `/api/products/{id}` | Supprimer un produit sans mouvement associé |
+| GET | `/api/products/search?name=clavier` | Rechercher par nom |
+| GET | `/api/products/low-stock` | Produits dont la quantité est inférieure ou égale au seuil |
+| POST | `/api/stock-movements/entry` | Enregistrer une entrée |
+| POST | `/api/stock-movements/exit` | Enregistrer une sortie |
+| GET | `/api/stock-movements` | Historique complet |
+| GET | `/api/stock-movements/product/{productId}` | Historique d’un produit |
+
+Exemple de création d’un produit :
+
+```json
+{
+  "name": "Clavier mécanique",
+  "description": "Clavier USB",
+  "reference": "CLAV-001",
+  "purchasePrice": 450.00,
+  "sellingPrice": 650.00,
+  "quantity": 10,
+  "minimumStock": 3
+}
+```
+
+Exemple de mouvement :
+
+```json
+{
+  "productId": 1,
+  "quantity": 4,
+  "description": "Réception fournisseur"
+}
+```
+
+Une sortie supérieure au stock disponible renvoie `409 Conflict`. La documentation interactive OpenAPI est à `/swagger-ui.html`, le JSON OpenAPI à `/v3/api-docs` et l’état Actuator à `/actuator/health`.
+
+Lors de la création, `quantity` définit le stock initial. Pour modifier un produit, le corps `PUT` contient les mêmes champs sauf `quantity` : les ajustements suivants passent par les mouvements.
+
+## Organisation
+
+- `entity` : modèle JPA et types de mouvement
+- `repository` : accès aux données Spring Data
+- `service` : règles métier et transactions
+- `controller` : endpoints REST
+- `dto` : validation et contrats d’API
+- `exception` : erreurs centralisées au format Problem Details
+- `config` : emplacement prévu pour la configuration Spring
+
+Les entrées et sorties verrouillent la ligne produit dans la transaction pour éviter les mises à jour concurrentes perdues. L’historique est conservé avec chaque mouvement.
