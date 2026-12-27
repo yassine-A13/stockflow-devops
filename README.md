@@ -75,7 +75,7 @@ Le conteneur applicatif utilise un utilisateur non privilégié. Les identifiant
 
 ## Intégration continue
 
-Le workflow GitHub Actions `.github/workflows/ci.yml` se lance sur chaque push vers `main` et sur les pull requests ciblant `main`. Il installe Java 21, exécute `mvn clean verify` et conserve les rapports JUnit et JaCoCo comme artefact pendant 14 jours. Le rapport de couverture est aussi généré localement dans `target/site/jacoco/index.html`.
+Le workflow GitHub Actions `.github/workflows/ci.yml` se lance sur chaque push vers `main` et sur les pull requests ciblant `main`. Il installe Java 21, exécute `mvn clean verify`, conserve les rapports JUnit et JaCoCo comme artefact pendant 14 jours, puis analyse les sources et l’image Docker avec Trivy. Une vulnérabilité critique détectée fait échouer le workflow. Le rapport de couverture est aussi généré localement dans `target/site/jacoco/index.html`.
 
 ## API
 
