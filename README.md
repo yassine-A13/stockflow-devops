@@ -1,6 +1,6 @@
 # StockFlow
 
-API REST de gestion de stock construite avec Java 21, Spring Boot 3.5, Maven et PostgreSQL.
+API REST de gestion de stock construite avec Java 21, Spring Boot 4.0.11, Maven et PostgreSQL.
 
 ## Prérequis
 
@@ -75,7 +75,22 @@ Le conteneur applicatif utilise un utilisateur non privilégié. Les identifiant
 
 ## Intégration continue
 
-Le workflow GitHub Actions `.github/workflows/ci.yml` se lance sur chaque push vers `main` et sur les pull requests ciblant `main`. Il installe Java 21, exécute `mvn clean verify`, conserve les rapports JUnit et JaCoCo comme artefact pendant 14 jours, puis analyse les sources et l’image Docker avec Trivy. Une vulnérabilité critique détectée fait échouer le workflow. Le rapport de couverture est aussi généré localement dans `target/site/jacoco/index.html`.
+Le workflow GitHub Actions `.github/workflows/ci.yml` se lance sur chaque push vers `main` et sur les pull requests ciblant `main`. Il installe Java 21, exécute `mvn clean verify`, conserve les rapports JUnit et JaCoCo comme artefact pendant 14 jours, puis analyse les sources et l’image Docker avec Trivy. Une vulnérabilité critique détectée fait échouer le workflow. Après réussite de toutes ces étapes, un push vers `main` publie l’image dans GHCR avec un tag SHA complet et le tag `latest`. Les pull requests ne publient aucune image. Le rapport de couverture est aussi généré localement dans `target/site/jacoco/index.html`.
+
+Pour récupérer l’image publiée :
+
+```bash
+docker pull ghcr.io/yassine-a13/stockflow-devops:latest
+docker pull ghcr.io/yassine-a13/stockflow-devops:<commit-sha>
+```
+
+Remplacez `<commit-sha>` par le SHA complet du commit publié. Si le package GHCR est privé, connectez-vous avec un compte GitHub et un PAT disposant de `read:packages` avant le `docker pull` :
+
+```bash
+docker login ghcr.io -u <github-username>
+```
+
+Docker demande le PAT de manière interactive; ne le stockez pas dans le dépôt. Après la première publication, réglez la visibilité du package depuis ses paramètres GitHub selon le mode de distribution souhaité.
 
 ## API
 
