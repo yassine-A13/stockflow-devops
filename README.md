@@ -75,7 +75,17 @@ Le conteneur applicatif utilise un utilisateur non privilégié. Les identifiant
 
 ## Intégration continue
 
-Le workflow GitHub Actions `.github/workflows/ci.yml` se lance sur chaque push vers `main` et sur les pull requests ciblant `main`. Il installe Java 21, exécute `mvn clean verify`, conserve les rapports JUnit et JaCoCo comme artefact pendant 14 jours, puis analyse les sources et l’image Docker avec Trivy. Une vulnérabilité critique détectée fait échouer le workflow. Après réussite de toutes ces étapes, un push vers `main` publie l’image dans GHCR avec un tag SHA complet et le tag `latest`. Les pull requests ne publient aucune image. Le rapport de couverture est aussi généré localement dans `target/site/jacoco/index.html`.
+Le workflow GitHub Actions `.github/workflows/ci.yml` se lance sur chaque push vers `main` et sur les pull requests ciblant `main`. Il installe Java 21, exécute `mvn clean verify`, conserve les rapports JUnit et JaCoCo comme artefact pendant 14 jours, puis analyse les sources et l’image Docker avec Trivy. Une vulnérabilité critique détectée fait échouer le workflow. Après Trivy, SonarCloud analyse les classes et le rapport JaCoCo existants; le job attend le résultat du Quality Gate et échoue s’il est rouge. Les pull requests externes n’exécutent pas SonarCloud, car GitHub ne leur transmet pas `SONAR_TOKEN`. Après réussite de toutes ces étapes, un push vers `main` publie l’image dans GHCR avec un tag SHA complet et le tag `latest`. Les pull requests ne publient aucune image. Le rapport de couverture est aussi généré localement dans `target/site/jacoco/index.html`.
+
+## Configuration SonarCloud
+
+Importez le dépôt `yassine-A13/stockflow-devops` dans SonarCloud, sélectionnez l’analyse basée sur CI, puis créez un token autorisé à analyser le projet. Dans les paramètres GitHub du dépôt, ouvrez **Settings > Secrets and variables > Actions** et configurez :
+
+- Le secret `SONAR_TOKEN` avec la valeur du token SonarCloud.
+- La variable `SONAR_ORGANIZATION` avec la clé de l’organisation SonarCloud.
+- La variable `SONAR_PROJECT_KEY` avec la clé du projet SonarCloud.
+
+Le workflow épingle SonarScanner for Maven à `5.9.0.7382`, utilise le rapport JaCoCo `target/site/jacoco/jacoco.xml` et attend le Quality Gate. Aucun token ne doit être ajouté au POM ou au dépôt.
 
 Pour récupérer l’image publiée :
 
