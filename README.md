@@ -57,7 +57,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Compose démarre PostgreSQL, attend que sa vérification de santé réussisse, puis lance l’API. Consultez `http://localhost:8080/actuator/health` ou `http://localhost:8080/swagger-ui.html`.
+Compose démarre PostgreSQL, attend que sa vérification de santé réussisse, puis lance l’API sur le port hôte `8081` (modifiable avec `APP_PORT` dans `.env`). Ouvrez `http://localhost:8081` pour être redirigé vers Swagger, ou consultez `http://localhost:8081/actuator/health`. Le lancement direct avec Maven écoute toujours par défaut sur `8080`.
 
 Pour arrêter l’application tout en conservant les données :
 

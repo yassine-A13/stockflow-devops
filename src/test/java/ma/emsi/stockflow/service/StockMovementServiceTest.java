@@ -14,6 +14,7 @@ import ma.emsi.stockflow.entity.MovementType;
 import ma.emsi.stockflow.entity.Product;
 import ma.emsi.stockflow.entity.StockMovement;
 import ma.emsi.stockflow.exception.BusinessException;
+import ma.emsi.stockflow.exception.ResourceNotFoundException;
 import ma.emsi.stockflow.repository.ProductRepository;
 import ma.emsi.stockflow.repository.StockMovementRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,6 +71,28 @@ class StockMovementServiceTest {
                 () -> service.exit(new StockMovementRequest(1L, 9, "Vente")));
 
         assertEquals(8, product.getQuantity());
+        org.mockito.Mockito.verifyNoInteractions(movementRepository);
+    }
+
+    @Test
+    void entryRejectsIntegerOverflowWithoutRecordingMovement() {
+        Product fullProduct = new Product("Souris", null, "MOU-002", BigDecimal.TEN,
+                BigDecimal.valueOf(20), Integer.MAX_VALUE, 2);
+        when(productRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(fullProduct));
+
+        assertThrows(BusinessException.class,
+                () -> service.entry(new StockMovementRequest(1L, 1, "Réception")));
+
+        assertEquals(Integer.MAX_VALUE, fullProduct.getQuantity());
+        org.mockito.Mockito.verifyNoInteractions(movementRepository);
+    }
+
+    @Test
+    void entryRejectsUnknownProduct() {
+        when(productRepository.findByIdForUpdate(404L)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> service.entry(new StockMovementRequest(404L, 1, "Réception")));
         org.mockito.Mockito.verifyNoInteractions(movementRepository);
     }
 }
