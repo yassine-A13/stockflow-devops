@@ -57,7 +57,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Compose démarre PostgreSQL, attend que sa vérification de santé réussisse, puis lance l’API sur le port hôte `8081` (modifiable avec `APP_PORT` dans `.env`). Ouvrez `http://localhost:8081` pour être redirigé vers Swagger, ou consultez `http://localhost:8081/actuator/health`. Le lancement direct avec Maven écoute toujours par défaut sur `8080`.
+Compose démarre PostgreSQL, attend que sa vérification de santé réussisse, puis lance l’API sur le port hôte `8081` (modifiable avec `APP_PORT` dans `.env`) et l’interface web sur `http://localhost:3000` (modifiable avec `FRONTEND_PORT`). Ouvrez `http://localhost:8081` pour être redirigé vers Swagger, ou consultez `http://localhost:8081/actuator/health`. Le lancement direct avec Maven écoute toujours par défaut sur `8080`.
 
 Pour arrêter l’application tout en conservant les données :
 
@@ -75,7 +75,7 @@ Le conteneur applicatif utilise un utilisateur non privilégié. Les identifiant
 
 ## Intégration continue
 
-Le workflow GitHub Actions `.github/workflows/ci.yml` se lance sur chaque push vers `main` et sur les pull requests ciblant `main`. Il installe Java 21, exécute `mvn clean verify`, conserve les rapports JUnit et JaCoCo comme artefact pendant 14 jours, puis analyse les sources et l’image Docker avec Trivy. Une vulnérabilité critique détectée fait échouer le workflow. Après Trivy, SonarCloud analyse les classes et le rapport JaCoCo existants; le job attend le résultat du Quality Gate et échoue s’il est rouge. Les pull requests externes n’exécutent pas SonarCloud, car GitHub ne leur transmet pas `SONAR_TOKEN`. Après réussite de toutes ces étapes, un push vers `main` publie l’image dans GHCR avec un tag SHA complet et le tag `latest`. Les pull requests ne publient aucune image. Le rapport de couverture est aussi généré localement dans `target/site/jacoco/index.html`.
+Le workflow GitHub Actions `.github/workflows/ci.yml` se lance sur chaque push vers `main` et sur les pull requests ciblant `main`. Il installe Java 21, exécute `mvn clean verify`, conserve les rapports JUnit et JaCoCo comme artefact pendant 14 jours, puis analyse les sources et l’image Docker avec Trivy. Une vulnérabilité critique détectée fait échouer le workflow. Après Trivy, SonarCloud analyse les classes et le rapport JaCoCo existants; le job attend le résultat du Quality Gate et échoue s’il est rouge. Les pull requests externes n’exécutent pas SonarCloud, car GitHub ne leur transmet pas `SONAR_TOKEN`. Après réussite de toutes ces étapes, un push vers `main` publie les images de l’API et du frontend dans GHCR avec un tag SHA complet et le tag `latest`. Un job séparé vérifie les types, construit l’image du frontend et l’analyse avec Trivy; aucune image n’est publiée si l’un des deux jobs échoue. Les pull requests ne publient aucune image. Le rapport de couverture est aussi généré localement dans `target/site/jacoco/index.html`.
 
 ## Configuration SonarCloud
 
@@ -92,6 +92,7 @@ Pour récupérer l’image publiée :
 ```bash
 docker pull ghcr.io/yassine-a13/stockflow-devops:latest
 docker pull ghcr.io/yassine-a13/stockflow-devops:<commit-sha>
+docker pull ghcr.io/yassine-a13/stockflow-devops-frontend:latest
 ```
 
 Remplacez `<commit-sha>` par le SHA complet du commit publié. Si le package GHCR est privé, connectez-vous avec un compte GitHub et un PAT disposant de `read:packages` avant le `docker pull` :
@@ -173,6 +174,6 @@ $env:VITE_API_PROXY_TARGET = "http://localhost:8080"
 npm run dev
 ```
 
-Pour compiler le frontend : `npm run build` depuis `frontend/`. Le frontend utilise le proxy uniquement en développement ; pour un déploiement, configurez le serveur web/reverse proxy pour acheminer `/api` vers Spring Boot.
+Pour compiler le frontend : `npm run build` depuis `frontend/`. Le proxy Vite sert uniquement en développement. L’image Docker du frontend (`frontend/Dockerfile`) sert les fichiers compilés avec Nginx, sans privilèges root, et achemine `/api` vers l’adresse définie par `API_UPSTREAM` (`app:8080` par défaut).
 
 Les entrées et sorties verrouillent la ligne produit dans la transaction pour éviter les mises à jour concurrentes perdues. L’historique est conservé avec chaque mouvement.
