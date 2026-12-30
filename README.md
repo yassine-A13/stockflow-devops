@@ -156,4 +156,23 @@ Lors de la création, `quantity` définit le stock initial. Pour modifier un pro
 - `exception` : erreurs centralisées au format Problem Details
 - `config` : emplacement prévu pour la configuration Spring
 
+## Interface web React
+
+Le frontend TypeScript/Vite se trouve dans `frontend/`. Il consomme les endpoints REST ci-dessus, sans données de démonstration. Démarrez d’abord l’API et PostgreSQL (par exemple avec `docker compose up --build -d` à la racine), puis dans un autre terminal :
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Ouvrez l’adresse affichée par Vite (par défaut `http://localhost:5173`). Le proxy Vite redirige `/api` vers `http://localhost:8081`, le port exposé par Docker Compose. Pour une API lancée avec Maven sur le port 8080, définissez avant le démarrage de Vite :
+
+```powershell
+$env:VITE_API_PROXY_TARGET = "http://localhost:8080"
+npm run dev
+```
+
+Pour compiler le frontend : `npm run build` depuis `frontend/`. Le frontend utilise le proxy uniquement en développement ; pour un déploiement, configurez le serveur web/reverse proxy pour acheminer `/api` vers Spring Boot.
+
 Les entrées et sorties verrouillent la ligne produit dans la transaction pour éviter les mises à jour concurrentes perdues. L’historique est conservé avec chaque mouvement.
