@@ -1,0 +1,40 @@
+# Deploys the application to a new cluster. Where it already runs, only the
+# pipeline changes its version, so production still needs an approval.
+- name: Look for the application
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: app
+    namespace: stockflow-{{ item }}
+  loop: "{{ environments }}"
+  register: application_deployments
+
+- name: List the environments without the application
+  ansible.builtin.set_fact:
+    application_missing: "{{ application_deployments.results | rejectattr('resources') | map(attribute='item') | list }}"
+
+- name: Require a version to deploy
+  ansible.builtin.assert:
+    that: app_version is match('^[0-9a-f]{40}$')
+    fail_msg: Set APP_VERSION to the full commit SHA of a published version.
+  when: application_missing | length > 0
+
+- name: Deploy the application
+  kubernetes.core.k8s:
+    definition: >-
+      {{ lookup('kubernetes.core.kustomize', dir=playbook_dir ~ '/../../k8s/overlays/' ~ item, opt_dirs=[tools_dir])
+         | replace(':latest', ':' ~ app_version) }}
+    apply: true
+  loop: "{{ application_missing }}"
+
+- name: Wait for the application
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: "{{ item[1] }}"
+    namespace: stockflow-{{ item[0] }}
+    wait: true
+    wait_condition:
+      type: Available
+    wait_timeout: 600
+  loop: "{{ application_missing | product(['app', 'frontend']) | list }}"
