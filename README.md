@@ -25,7 +25,17 @@ $env:DB_USERNAME = "stockflow"
 $env:DB_PASSWORD = "votre-mot-de-passe"
 ```
 
-Les noms acceptés sont `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `SERVER_PORT` et `DDL_AUTO`. Le schéma est mis à jour automatiquement en développement (`DDL_AUTO=update`). En production, définissez une stratégie de migration et réglez `DDL_AUTO=validate`.
+Les noms acceptés sont `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `SERVER_PORT`, `DDL_AUTO` et `FLYWAY_BASELINE_ON_MIGRATE`.
+
+## Migrations de base de données
+
+Flyway crée et fait évoluer le schéma au démarrage de l’application, à partir des scripts de `src/main/resources/db/migration`. Hibernate vérifie seulement que les entités correspondent au schéma (`DDL_AUTO=validate`) et ne le modifie plus.
+
+Pour changer le schéma, ajoutez un nouveau fichier, par exemple `V2__add_product_category.sql`, avec la modification de l’entité correspondante. Ne modifiez jamais un script déjà appliqué : Flyway contrôle son empreinte et refuserait de démarrer.
+
+Une base créée par Hibernate avant l’arrivée de Flyway contient déjà le schéma V1. Lancez l’application une fois avec `FLYWAY_BASELINE_ON_MIGRATE=true` pour l’enregistrer en version 1 sans perdre de données. Docker Compose active déjà cette option pour le développement local; elle reste désactivée par défaut ailleurs.
+
+Le test `DatabaseMigrationTest` applique les migrations à un PostgreSQL temporaire (Testcontainers) et échoue si les entités et le schéma divergent. Il est ignoré si Docker n’est pas disponible.
 
 ## Lancement
 
