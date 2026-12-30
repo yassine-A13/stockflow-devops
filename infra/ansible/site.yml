@@ -10,6 +10,7 @@
     - azure
     - ingress
     - monitoring
+    - application
   environment:
     PATH: "{{ tools_dir }}:{{ lookup('env', 'PATH') }}"
     K8S_AUTH_KUBECONFIG: "{{ kubeconfig | default('') }}"

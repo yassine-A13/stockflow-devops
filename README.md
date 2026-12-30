@@ -118,8 +118,8 @@ Docker demande le PAT de manière interactive; ne le stockez pas dans le dépôt
 | Étape | Outil | Dossier |
 | --- | --- | --- |
 | Créer le réseau, le cluster AKS, les environnements et les identités | Terraform | `infra/terraform/` |
-| Installer l’Ingress, HTTPS, la supervision et les logs | Ansible | `infra/ansible/` |
-| Déployer l’application | GitHub Actions et Kustomize | `k8s/` |
+| Installer l’Ingress, HTTPS, la supervision, les logs et la première version de l’application | Ansible | `infra/ansible/` |
+| Déployer les versions suivantes | GitHub Actions et Kustomize | `k8s/` |
 
 Les trois environnements partagent un cluster, mais sont isolés : chacun a son espace de noms, sa base PostgreSQL, son mot de passe, ses règles réseau et une identité GitHub limitée à cet espace de noms.
 
@@ -154,10 +154,10 @@ ALLOWED_IPS=<ip-1>/32,<ip-2>/32 ./infra/ansible/configure.sh
 ### Détruire et recréer
 
 ```bash
-./infra/terraform/stack.sh down -auto-approve && ALLOWED_IPS=<votre-ip>/32 ./infra/terraform/stack.sh up -auto-approve
+ALLOWED_IPS=<votre-ip>/32 ./infra/terraform/stack.sh recreate -auto-approve
 ```
 
-Les bases de données sont supprimées. L’adresse publique et les identités GitHub sont conservées. Relancez ensuite tous les jobs de la dernière exécution de `main` pour redéployer l’application.
+Les bases de données sont supprimées. L’adresse publique et les identités GitHub sont conservées. L’application est redéployée dans les trois environnements avec la version du commit local, qui doit déjà être publiée; pour en choisir une autre, indiquez son SHA complet dans `APP_VERSION`. Là où l’application est déjà installée, seul le pipeline change sa version.
 
 ### Revenir à une version précédente
 

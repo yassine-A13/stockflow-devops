@@ -8,6 +8,11 @@ tools_dir: "{{ lookup('env', 'HOME') }}/.local/bin"
 # Comma-separated CIDR ranges that may open the application.
 allowed_ips: "{{ lookup('env', 'ALLOWED_IPS') }}"
 
+environments: [dev, recette, prod]
+
+# Version installed in the environments that do not have the application yet.
+app_version: "{{ lookup('env', 'APP_VERSION') }}"
+
 # Alerts are sent from and to this address when both are set. For Gmail, the
 # password is an "app password".
 alert_email: "{{ lookup('env', 'ALERT_EMAIL') }}"
