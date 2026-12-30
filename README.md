@@ -113,6 +113,60 @@ docker login ghcr.io -u <github-username>
 
 Docker demande le PAT de manière interactive; ne le stockez pas dans le dépôt. Après la première publication, réglez la visibilité du package depuis ses paramètres GitHub selon le mode de distribution souhaité.
 
+## Architecture
+
+### Du code à la production
+
+```mermaid
+flowchart LR
+    repo["Pull request<br/>fusionnée"] --> checks["Tests<br/>SonarCloud<br/>Trivy"]
+    checks --> images["Images<br/>dans GHCR"]
+    images --> dev[dev]
+    dev --> recette[recette]
+    recette --> approval["Approbation<br/>manuelle"]
+    approval --> prod[prod]
+```
+
+GitHub Actions exécute toutes ces étapes et s’arrête à la première qui échoue. Chaque image porte le SHA de son commit. Chaque déploiement ouvre une session Azure temporaire par OIDC, sans mot de passe enregistré dans GitHub, avec des droits limités à son environnement.
+
+### Sur Azure
+
+```mermaid
+flowchart TB
+    user([Utilisateur]) -->|HTTPS| traefik
+
+    subgraph aks ["Cluster AKS : 2 machines"]
+        traefik["Ingress Traefik<br/>TLS et filtre des adresses IP"]
+
+        subgraph env ["dev, recette, prod"]
+            front[Frontend Nginx]
+            api["API Spring Boot<br/>copies ajustées par HPA"]
+            db[("PostgreSQL<br/>disque persistant")]
+            front --> api --> db
+        end
+
+        subgraph monitoring [Supervision]
+            prometheus[Prometheus]
+            alloy[Alloy]
+            loki[Loki]
+            grafana[Grafana]
+            alertmanager[Alertmanager]
+            prometheus -->|alertes| alertmanager
+            prometheus -->|métriques| grafana
+            alloy --> loki -->|logs| grafana
+        end
+
+        traefik --> front
+        api -->|métriques| prometheus
+        env -->|logs| alloy
+    end
+
+    alertmanager --> mail([Alerte par e-mail])
+    grafana --> admin([Administrateur])
+```
+
+Chaque environnement a ses propres copies du frontend, de l’API et de la base, dans un espace de noms isolé. Terraform crée le réseau, le cluster et les identités; son état est stocké et verrouillé dans Azure. Ansible installe ensuite Traefik, le certificat Let’s Encrypt et la supervision. L’API peut monter à 3 copies en prod, et à 2 en dev et en recette.
+
 ## Déploiement sur Azure
 
 | Étape | Outil | Dossier |
