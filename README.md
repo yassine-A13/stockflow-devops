@@ -113,6 +113,49 @@ docker login ghcr.io -u <github-username>
 
 Docker demande le PAT de manière interactive; ne le stockez pas dans le dépôt. Après la première publication, réglez la visibilité du package depuis ses paramètres GitHub selon le mode de distribution souhaité.
 
+## Déploiement sur Azure (AKS)
+
+`infra/main.bicep` décrit les ressources : un cluster AKS à un nœud, un serveur Azure Database for PostgreSQL accessible uniquement depuis le réseau virtuel, et l’identité utilisée par GitHub Actions. Les manifestes Kubernetes sont dans `k8s/`. Après chaque publication sur `main`, le job `deploy-aks` déploie les images du commit et teste l’application. Il est ignoré tant que les variables GitHub ne sont pas configurées.
+
+### Première installation
+
+1. Ouvrez [Azure Cloud Shell](https://shell.azure.com) en mode Bash et affichez les régions autorisées pour votre abonnement :
+
+   ```bash
+   az policy assignment list --query "[].parameters.listOfAllowedLocations.value" -o json
+   ```
+
+2. Vérifiez qu’une de ces régions propose la taille de nœud `Standard_B2s` (colonne *Restrictions* : `None`) :
+
+   ```bash
+   az vm list-skus --location <region> --size Standard_B2 --output table
+   ```
+
+3. Lancez l’installation avec votre adresse IP publique, visible par exemple sur `https://ifconfig.me` depuis votre navigateur (pas depuis Cloud Shell) :
+
+   ```bash
+   git clone https://github.com/yassine-A13/stockflow-devops.git
+   cd stockflow-devops
+   LOCATION=<region> ALLOWED_IPS=<votre-ip>/32 ./infra/setup.sh
+   ```
+
+   Si `Standard_B2s` n’est pas disponible, ajoutez `NODE_SIZE=<taille>` (au moins 2 vCPU et 4 Go de mémoire).
+
+4. Créez dans GitHub les variables affichées à la fin, puis relancez tous les jobs de la dernière exécution de `main`.
+
+L’API n’a pas d’authentification : l’adresse publique n’accepte donc que les plages `ALLOWED_IPS`, en HTTP. Relancez le script pour les modifier. Le mot de passe PostgreSQL est généré par le script et conservé uniquement dans le secret Kubernetes `stockflow-database`.
+
+### Économiser le crédit étudiant
+
+Arrêtez le cluster et la base quand vous ne les utilisez pas. Azure redémarre automatiquement une base arrêtée après 7 jours.
+
+```bash
+az aks stop --resource-group stockflow-rg --name stockflow-aks
+az postgres flexible-server stop --resource-group stockflow-rg --name <serveur>
+```
+
+Démarrez la base avant le cluster, avec les mêmes commandes et `start`. L’équilibreur de charge et le stockage restent facturés pendant l’arrêt. Pour tout supprimer définitivement, y compris les données : `az group delete --name stockflow-rg`.
+
 ## API
 
 | Méthode | URL | Description |
