@@ -1,14 +1,18 @@
-// Azure resources for StockFlow: network, PostgreSQL, AKS, and the identity
-// GitHub Actions uses to deploy. Sized for an Azure for Students subscription.
+// Azure resources for StockFlow: network, AKS, the identity GitHub Actions uses
+// to deploy, and optionally a managed PostgreSQL server. Sized for an Azure for Students subscription.
 
 @description('Must be one of the regions allowed for your subscription.')
 param location string = resourceGroup().location
 
 @description('AKS node size. Needs at least 2 vCPU and 4 GB of memory.')
-param nodeSize string = 'Standard_B2s'
+param nodeSize string = 'Standard_B2ls_v2'
 
+@description('Create an Azure Database for PostgreSQL server. Otherwise the database runs in the cluster.')
+param managedDatabase bool = false
+
+@description('Required when managedDatabase is true.')
 @secure()
-param databasePassword string
+param databasePassword string = ''
 
 @description('Subject of the GitHub OIDC token allowed to deploy.')
 param githubSubject string
@@ -47,7 +51,7 @@ resource network 'Microsoft.Network/virtualNetworks@2024-05-01' = {
   resource databaseSubnet 'subnets' existing = { name: 'database' }
 }
 
-resource databaseDns 'Microsoft.Network/privateDnsZones@2024-06-01' = {
+resource databaseDns 'Microsoft.Network/privateDnsZones@2024-06-01' = if (managedDatabase) {
   name: 'stockflow.private.postgres.database.azure.com'
   location: 'global'
 
@@ -62,7 +66,7 @@ resource databaseDns 'Microsoft.Network/privateDnsZones@2024-06-01' = {
 }
 
 // Only reachable from inside the virtual network.
-resource database 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
+resource database 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = if (managedDatabase) {
   name: 'stockflow-${uniqueString(resourceGroup().id)}'
   location: location
   sku: {
@@ -131,11 +135,6 @@ resource cluster 'Microsoft.ContainerService/managedClusters@2025-05-01' = {
         osType: 'Linux'
         osDiskSizeGB: 32
         vnetSubnetID: network::aksSubnet.id
-        // Replace the node in place: students rarely have quota for a second one.
-        upgradeSettings: {
-          maxSurge: '0'
-          maxUnavailable: '1'
-        }
       }
     ]
     networkProfile: {
@@ -178,4 +177,6 @@ resource deployerClusterAccess 'Microsoft.Authorization/roleAssignments@2022-04-
 output clusterName string = cluster.name
 output deployerClientId string = deployer.properties.clientId
 output databaseUser string = databaseUser
-output databaseUrl string = 'jdbc:postgresql://${database.properties.fullyQualifiedDomainName}:5432/${databaseName}?sslmode=require'
+output databaseUrl string = managedDatabase
+  ? 'jdbc:postgresql://${database!.properties.fullyQualifiedDomainName}:5432/${databaseName}?sslmode=require'
+  : 'jdbc:postgresql://database.stockflow.svc.cluster.local:5432/${databaseName}'

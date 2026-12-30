@@ -115,7 +115,7 @@ Docker demande le PAT de manière interactive; ne le stockez pas dans le dépôt
 
 ## Déploiement sur Azure (AKS)
 
-`infra/main.bicep` décrit les ressources : un cluster AKS à un nœud, un serveur Azure Database for PostgreSQL accessible uniquement depuis le réseau virtuel, et l’identité utilisée par GitHub Actions. Les manifestes Kubernetes sont dans `k8s/`. Après chaque publication sur `main`, le job `deploy-aks` déploie les images du commit et teste l’application. Il est ignoré tant que les variables GitHub ne sont pas configurées.
+`infra/main.bicep` décrit les ressources : un cluster AKS à un nœud, son réseau et l’identité utilisée par GitHub Actions. PostgreSQL s’exécute dans le cluster (`infra/postgres.yaml`), avec ses données sur un disque Azure. Les manifestes Kubernetes sont dans `k8s/`. Après chaque publication sur `main`, le job `deploy-aks` déploie les images du commit et teste l’application. Il est ignoré tant que les variables GitHub ne sont pas configurées.
 
 ### Première installation
 
@@ -125,7 +125,7 @@ Docker demande le PAT de manière interactive; ne le stockez pas dans le dépôt
    az policy assignment list --query "[].parameters.listOfAllowedLocations.value" -o json
    ```
 
-2. Vérifiez qu’une de ces régions propose la taille de nœud `Standard_B2s` (colonne *Restrictions* : `None`) :
+2. Vérifiez qu’une de ces régions propose la taille de nœud `Standard_B2ls_v2`. Les tailles bloquées pour toute la région n’apparaissent pas ; `NotAvailableForSubscription` ne concerne ici que les zones de disponibilité, que ce déploiement n’utilise pas :
 
    ```bash
    az vm list-skus --location <region> --size Standard_B2 --output table
@@ -139,22 +139,31 @@ Docker demande le PAT de manière interactive; ne le stockez pas dans le dépôt
    LOCATION=<region> ALLOWED_IPS=<votre-ip>/32 ./infra/setup.sh
    ```
 
-   Si `Standard_B2s` n’est pas disponible, ajoutez `NODE_SIZE=<taille>` (au moins 2 vCPU et 4 Go de mémoire).
+   Si `Standard_B2ls_v2` n’est pas disponible, ajoutez `NODE_SIZE=<taille>` (au moins 2 vCPU et 4 Go de mémoire).
 
 4. Créez dans GitHub les variables affichées à la fin, puis relancez tous les jobs de la dernière exécution de `main`.
 
 L’API n’a pas d’authentification : l’adresse publique n’accepte donc que les plages `ALLOWED_IPS`, en HTTP. Relancez le script pour les modifier. Le mot de passe PostgreSQL est généré par le script et conservé uniquement dans le secret Kubernetes `stockflow-database`.
 
+### Base de données
+
+La base du cluster n’a pas de sauvegarde automatique. Pour en faire une :
+
+```bash
+kubectl exec database-0 --namespace stockflow -- pg_dump -U stockflow stockflow > stockflow.sql
+```
+
+Pour utiliser un serveur Azure Database for PostgreSQL à la place, lancez le script avec `MANAGED_DATABASE=true`. Les données existantes ne sont pas transférées. En décembre 2026, Azure refusait la taille B1ms, incluse dans l’offre étudiante, dans les trois régions testées : Spain Central, Belgium Central et Austria East.
+
 ### Économiser le crédit étudiant
 
-Arrêtez le cluster et la base quand vous ne les utilisez pas. Azure redémarre automatiquement une base arrêtée après 7 jours.
+Arrêtez le cluster, et donc la base, quand vous ne l’utilisez pas :
 
 ```bash
 az aks stop --resource-group stockflow-rg --name stockflow-aks
-az postgres flexible-server stop --resource-group stockflow-rg --name <serveur>
 ```
 
-Démarrez la base avant le cluster, avec les mêmes commandes et `start`. L’équilibreur de charge et le stockage restent facturés pendant l’arrêt. Pour tout supprimer définitivement, y compris les données : `az group delete --name stockflow-rg`.
+Redémarrez-le avec `az aks start` et les mêmes options. L’équilibreur de charge et le stockage restent facturés pendant l’arrêt. Pour tout supprimer définitivement, y compris les données : `az group delete --name stockflow-rg`.
 
 ## API
 

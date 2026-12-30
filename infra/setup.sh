@@ -5,14 +5,19 @@
 #   LOCATION=<region> ALLOWED_IPS=<your public IP>/32 ./infra/setup.sh
 #
 # It is safe to run again, for example to change ALLOWED_IPS.
+#
+# PostgreSQL runs in the cluster. Set MANAGED_DATABASE=true to use an Azure
+# Database for PostgreSQL server instead, where Azure has capacity for it. This
+# does not move existing data.
 set -euo pipefail
 
-: "${LOCATION:?Set LOCATION to a region your subscription allows, e.g. francecentral}"
+: "${LOCATION:?Set LOCATION to a region your subscription allows, e.g. spaincentral}"
 : "${ALLOWED_IPS:?Set ALLOWED_IPS to the comma-separated CIDR ranges that may open the app}"
 RESOURCE_GROUP="${RESOURCE_GROUP:-stockflow-rg}"
-NODE_SIZE="${NODE_SIZE:-Standard_B2s}"
+NODE_SIZE="${NODE_SIZE:-Standard_B2ls_v2}"
 # Repositories created since July 2026 have numeric IDs in their OIDC subject.
 GITHUB_SUBJECT="${GITHUB_SUBJECT:-repo:yassine-A13@213438300/stockflow-devops@1513858020:environment:production}"
+MANAGED_DATABASE="${MANAGED_DATABASE:-false}"
 NAMESPACE=stockflow
 
 cd "$(dirname "$0")"
@@ -23,19 +28,19 @@ echo "This creates billable resources."
 read -r -p "Continue? [y/N] " answer
 [[ "${answer}" == [yY] ]] || exit 1
 
-for provider in ContainerService DBforPostgreSQL ManagedIdentity Network; do
+for provider in Compute ContainerService DBforPostgreSQL ManagedIdentity Network; do
   az provider register --namespace "Microsoft.${provider}" --wait
 done
 az group create --name "${RESOURCE_GROUP}" --location "${LOCATION}" --output none
 
-# Generated here and kept only in the cluster secret. Each run sets a new one.
+# Generated here and kept only in the cluster secret.
 database_password="$(openssl rand -hex 24)"
 
 echo "Creating resources, this usually takes 10 to 15 minutes..."
 az deployment group create --resource-group "${RESOURCE_GROUP}" --name stockflow \
   --template-file main.bicep --output none \
   --parameters location="${LOCATION}" nodeSize="${NODE_SIZE}" \
-    githubSubject="${GITHUB_SUBJECT}" databasePassword="${database_password}"
+    githubSubject="${GITHUB_SUBJECT}" managedDatabase="${MANAGED_DATABASE}" databasePassword="${database_password}"
 
 output() {
   az deployment group show --resource-group "${RESOURCE_GROUP}" --name stockflow \
@@ -45,11 +50,21 @@ cluster="$(output clusterName)"
 az aks get-credentials --resource-group "${RESOURCE_GROUP}" --name "${cluster}" --overwrite-existing
 
 kubectl create namespace "${NAMESPACE}" --dry-run=client -o yaml | kubectl apply -f -
+# The in-cluster database keeps the password it was first created with.
+if [[ "${MANAGED_DATABASE}" != true ]]; then
+  existing="$(kubectl get secret stockflow-database --namespace "${NAMESPACE}" \
+    --ignore-not-found -o jsonpath='{.data.DB_PASSWORD}' | base64 -d)"
+  database_password="${existing:-${database_password}}"
+fi
 kubectl create secret generic stockflow-database --namespace "${NAMESPACE}" \
   --from-literal=DB_URL="$(output databaseUrl)" \
   --from-literal=DB_USERNAME="$(output databaseUser)" \
   --from-literal=DB_PASSWORD="${database_password}" \
   --dry-run=client -o yaml | kubectl apply -f -
+if [[ "${MANAGED_DATABASE}" != true ]]; then
+  kubectl apply -f postgres.yaml
+  kubectl rollout status statefulset/database --namespace "${NAMESPACE}" --timeout=5m
+fi
 # Pods read the secret only when they start.
 if kubectl get deployment app --namespace "${NAMESPACE}" >/dev/null 2>&1; then
   kubectl rollout restart deployment/app --namespace "${NAMESPACE}"
