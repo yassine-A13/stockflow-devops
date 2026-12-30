@@ -13,6 +13,18 @@ spec:
         app: app
     spec:
       automountServiceAccountToken: false
+      # The API uses the most memory, so its copies are spread over the nodes,
+      # counting those of the other environments.
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                namespaceSelector: {}
+                labelSelector:
+                  matchLabels:
+                    app: app
       securityContext:
         runAsNonRoot: true
         runAsUser: 100 # "spring" in the image
