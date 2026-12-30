@@ -155,6 +155,20 @@ kubectl exec database-0 --namespace stockflow -- pg_dump -U stockflow stockflow 
 
 Pour utiliser un serveur Azure Database for PostgreSQL à la place, lancez le script avec `MANAGED_DATABASE=true`. Les données existantes ne sont pas transférées. En décembre 2026, Azure refusait la taille B1ms, incluse dans l’offre étudiante, dans les trois régions testées : Spain Central, Belgium Central et Austria East.
 
+### Supervision
+
+Prometheus collecte les métriques de l’API (`/actuator/prometheus`) toutes les 15 secondes et les conserve 15 jours. Grafana les affiche dans un tableau de bord : requêtes, erreurs, temps de réponse, mémoire et connexions à la base. Leur configuration est dans `k8s/monitoring/` et le job `deploy-aks` la déploie avec l’application.
+
+Grafana n’a pas d’adresse publique. Ouvrez-le depuis votre poste, avec Azure CLI et `kubectl` installés :
+
+```bash
+az login
+az aks get-credentials --resource-group stockflow-rg --name stockflow-aks
+kubectl port-forward service/grafana 3001:3000 --namespace stockflow
+```
+
+Puis ouvrez `http://localhost:3001`. Le tableau de bord est en lecture seule : pour le modifier, changez `k8s/monitoring/dashboard.json`. Aucune alerte n’est envoyée pour le moment.
+
 ### Économiser le crédit étudiant
 
 Arrêtez le cluster, et donc la base, quand vous ne l’utilisez pas :
