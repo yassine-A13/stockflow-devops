@@ -1,0 +1,24 @@
+# Reads what Terraform created. Skipped when a kubeconfig is given, as in tests.
+- name: Read the Azure platform
+  when: kubeconfig is not defined
+  block:
+    - name: Download the cluster credentials
+      ansible.builtin.command: >-
+        az aks get-credentials --admin --overwrite-existing
+        --resource-group {{ platform_resource_group }} --name {{ platform_cluster }}
+        --file {{ azure_kubeconfig }}
+      changed_when: false
+
+    - name: Read the public address
+      ansible.builtin.command: >-
+        az network public-ip show --resource-group {{ shared_resource_group }}
+        --name {{ public_ip_name }} --query "{ip: ipAddress, host: dnsSettings.fqdn}" --output json
+      register: azure_public_ip
+      changed_when: false
+
+    # Shared with the other roles, so not prefixed with this role's name.
+    - name: Save the connection settings # noqa: var-naming[no-role-prefix]
+      ansible.builtin.set_fact:
+        kubeconfig: "{{ azure_kubeconfig }}"
+        public_ip: "{{ (azure_public_ip.stdout | from_json).ip }}"
+        host_name: "{{ (azure_public_ip.stdout | from_json).host }}"

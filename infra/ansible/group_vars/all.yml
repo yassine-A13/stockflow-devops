@@ -1,0 +1,18 @@
+platform_resource_group: stockflow-platform-rg
+platform_cluster: stockflow
+shared_resource_group: stockflow-shared-rg
+public_ip_name: stockflow
+
+tools_dir: "{{ lookup('env', 'HOME') }}/.local/bin"
+
+# Comma-separated CIDR ranges that may open the application.
+allowed_ips: "{{ lookup('env', 'ALLOWED_IPS') }}"
+
+# Alerts are sent from and to this address when both are set. For Gmail, the
+# password is an "app password".
+alert_email: "{{ lookup('env', 'ALERT_EMAIL') }}"
+alert_smtp_password: "{{ lookup('env', 'ALERT_SMTP_PASSWORD') }}"
+alert_smtp_server: smtp.gmail.com:587
+
+# Set to true where Let's Encrypt cannot reach the cluster, such as a local one.
+self_signed_certificate: false

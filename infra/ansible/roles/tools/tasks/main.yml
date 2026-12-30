@@ -1,0 +1,35 @@
+- name: Create the tools directory
+  ansible.builtin.file:
+    path: "{{ tools_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Install kubectl
+  ansible.builtin.get_url:
+    url: https://dl.k8s.io/release/{{ tools_kubectl_version }}/bin/linux/amd64/kubectl
+    checksum: sha256:https://dl.k8s.io/release/{{ tools_kubectl_version }}/bin/linux/amd64/kubectl.sha256
+    dest: "{{ tools_dir }}/kubectl"
+    mode: "0755"
+  register: tools_kubectl_download
+  until: tools_kubectl_download is succeeded
+  retries: 3
+  delay: 5
+
+- name: Download Helm
+  ansible.builtin.get_url:
+    url: https://get.helm.sh/helm-{{ tools_helm_version }}-linux-amd64.tar.gz
+    checksum: sha256:https://get.helm.sh/helm-{{ tools_helm_version }}-linux-amd64.tar.gz.sha256sum
+    dest: "{{ tools_dir }}/helm-{{ tools_helm_version }}.tar.gz"
+    mode: "0644"
+  register: tools_helm_download
+  until: tools_helm_download is succeeded
+  retries: 3
+  delay: 5
+
+- name: Install Helm
+  ansible.builtin.unarchive:
+    src: "{{ tools_dir }}/helm-{{ tools_helm_version }}.tar.gz"
+    dest: "{{ tools_dir }}"
+    remote_src: true
+    include: linux-amd64/helm
+    extra_opts: --strip-components=1

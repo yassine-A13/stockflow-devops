@@ -1,0 +1,4 @@
+- name: Restart Alertmanager
+  ansible.builtin.command: "{{ tools_dir }}/kubectl --kubeconfig {{ kubeconfig }} rollout restart deployment/alertmanager --namespace monitoring"
+  when: monitoring_alert_settings.resources | length > 0
+  changed_when: true
