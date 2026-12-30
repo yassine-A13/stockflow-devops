@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: stockflow
+resources:
+  - app.yaml
+  - frontend.yaml
+# CI replaces "latest" with the commit SHA it has just published.
+images:
+  - name: ghcr.io/yassine-a13/stockflow-devops
+    newTag: latest
+  - name: ghcr.io/yassine-a13/stockflow-devops-frontend
+    newTag: latest

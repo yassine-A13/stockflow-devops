@@ -1,0 +1,50 @@
+# The public LoadBalancer service is created by infra/setup.sh, which knows the
+# IP ranges allowed to open the app.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101 # "nginx" in the image
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: frontend
+          image: ghcr.io/yassine-a13/stockflow-devops-frontend
+          ports:
+            - containerPort: 8080
+          env:
+            # Nginx ignores DNS search domains, so the full name is required.
+            - name: API_UPSTREAM
+              value: app.stockflow.svc.cluster.local:8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
