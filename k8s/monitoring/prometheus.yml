@@ -1,8 +1,27 @@
 global:
   scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: [alertmanager:9093]
 
 scrape_configs:
   - job_name: stockflow
     metrics_path: /actuator/prometheus
-    static_configs:
-      - targets: [app:8080]
+    dns_sd_configs:
+      - type: A
+        port: 8080
+        refresh_interval: 15s
+        names:
+          - app-metrics.stockflow-dev.svc.cluster.local
+          - app-metrics.stockflow-recette.svc.cluster.local
+          - app-metrics.stockflow-prod.svc.cluster.local
+    relabel_configs:
+      - source_labels: [__meta_dns_name]
+        regex: app-metrics\.stockflow-([a-z]+)\..*
+        target_label: environment

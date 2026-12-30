@@ -13,7 +13,7 @@
     {
       "id": 1,
       "type": "stat",
-      "title": "API",
+      "title": "Copies de l'API en ligne",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -44,26 +44,14 @@
               }
             ]
           },
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "Hors ligne"
-                },
-                "1": {
-                  "text": "En ligne"
-                }
-              }
-            }
-          ]
+          "mappings": []
         },
         "overrides": []
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "up{job=\"stockflow\"}",
+          "expr": "count(up{environment=\"$environment\"} == 1) or vector(0)",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -116,7 +104,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(http_server_requests_seconds_count{uri!~\"/actuator.*\"}[1h])) or vector(0)",
+          "expr": "sum(increase(http_server_requests_seconds_count{environment=\"$environment\",uri!~\"/actuator.*\"}[1h])) or vector(0)",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -173,7 +161,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(http_server_requests_seconds_count{uri!~\"/actuator.*\",outcome=\"SERVER_ERROR\"}[1h])) or vector(0)",
+          "expr": "sum(increase(http_server_requests_seconds_count{environment=\"$environment\",uri!~\"/actuator.*\",outcome=\"SERVER_ERROR\"}[1h])) or vector(0)",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -192,7 +180,7 @@
     {
       "id": 4,
       "type": "stat",
-      "title": "En ligne depuis",
+      "title": "Disponibilité (24 h)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -205,7 +193,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
+          "unit": "percentunit",
           "min": 0,
           "color": {
             "mode": "thresholds"
@@ -214,18 +202,23 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "blue",
+                "color": "red",
                 "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.995
               }
             ]
-          }
+          },
+          "decimals": 2
         },
         "overrides": []
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "process_uptime_seconds",
+          "expr": "avg_over_time((count(up{environment=\"$environment\"} == 1) > bool 0 or vector(0))[24h:1m])",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -270,7 +263,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (status) (rate(http_server_requests_seconds_count{uri!~\"/actuator.*\"}[$__rate_interval]))",
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{environment=\"$environment\",uri!~\"/actuator.*\"}[$__rate_interval]))",
           "legendFormat": "{{status}}",
           "instant": false,
           "range": true
@@ -315,14 +308,14 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(http_server_requests_seconds_bucket{uri!~\"/actuator.*\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(http_server_requests_seconds_bucket{environment=\"$environment\",uri!~\"/actuator.*\"}[$__rate_interval])))",
           "legendFormat": "médiane",
           "instant": false,
           "range": true
         },
         {
           "refId": "B",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{uri!~\"/actuator.*\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{environment=\"$environment\",uri!~\"/actuator.*\"}[$__rate_interval])))",
           "legendFormat": "95 %",
           "instant": false,
           "range": true
@@ -367,7 +360,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (method, uri) (rate(http_server_requests_seconds_count{uri!~\"/actuator.*\"}[$__rate_interval]))",
+          "expr": "sum by (method, uri) (rate(http_server_requests_seconds_count{environment=\"$environment\",uri!~\"/actuator.*\"}[$__rate_interval]))",
           "legendFormat": "{{method}} {{uri}}",
           "instant": false,
           "range": true
@@ -412,14 +405,14 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(jvm_memory_used_bytes{area=\"heap\"})",
+          "expr": "sum(jvm_memory_used_bytes{environment=\"$environment\",area=\"heap\"})",
           "legendFormat": "utilisée",
           "instant": false,
           "range": true
         },
         {
           "refId": "B",
-          "expr": "sum(jvm_memory_max_bytes{area=\"heap\"})",
+          "expr": "sum(jvm_memory_max_bytes{environment=\"$environment\",area=\"heap\"})",
           "legendFormat": "maximum",
           "instant": false,
           "range": true
@@ -464,14 +457,14 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "process_cpu_usage",
+          "expr": "max(process_cpu_usage{environment=\"$environment\"})",
           "legendFormat": "API",
           "instant": false,
           "range": true
         },
         {
           "refId": "B",
-          "expr": "system_cpu_usage",
+          "expr": "max(system_cpu_usage{environment=\"$environment\"})",
           "legendFormat": "nœud",
           "instant": false,
           "range": true
@@ -516,21 +509,21 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "hikaricp_connections_active",
+          "expr": "sum(hikaricp_connections_active{environment=\"$environment\"})",
           "legendFormat": "actives",
           "instant": false,
           "range": true
         },
         {
           "refId": "B",
-          "expr": "hikaricp_connections_pending",
+          "expr": "sum(hikaricp_connections_pending{environment=\"$environment\"})",
           "legendFormat": "en attente",
           "instant": false,
           "range": true
         },
         {
           "refId": "C",
-          "expr": "hikaricp_connections_max",
+          "expr": "sum(hikaricp_connections_max{environment=\"$environment\"})",
           "legendFormat": "maximum",
           "instant": false,
           "range": true
@@ -575,7 +568,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (level) (increase(logback_events_total{level=~\"warn|error\"}[$__rate_interval]))",
+          "expr": "sum by (level) (increase(logback_events_total{environment=\"$environment\",level=~\"warn|error\"}[$__rate_interval]))",
           "legendFormat": "{{level}}",
           "instant": false,
           "range": true
@@ -590,6 +583,68 @@
           "mode": "multi"
         }
       }
+    },
+    {
+      "id": 12,
+      "type": "logs",
+      "title": "Logs de l'API",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 24,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{environment=\"$environment\", app=\"app\"}",
+          "queryType": "range"
+        }
+      ]
     }
-  ]
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "custom",
+        "name": "environment",
+        "label": "Environnement",
+        "query": "prod,recette,dev",
+        "current": {
+          "text": "prod",
+          "value": "prod"
+        },
+        "options": [
+          {
+            "text": "prod",
+            "value": "prod",
+            "selected": true
+          },
+          {
+            "text": "recette",
+            "value": "recette",
+            "selected": false
+          },
+          {
+            "text": "dev",
+            "value": "dev",
+            "selected": false
+          }
+        ]
+      }
+    ]
+  }
 }

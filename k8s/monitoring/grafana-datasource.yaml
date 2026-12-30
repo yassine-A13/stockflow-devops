@@ -7,3 +7,7 @@ datasources:
     isDefault: true
     jsonData:
       timeInterval: 15s # scrape_interval in prometheus.yml
+  - name: Loki
+    uid: loki
+    type: loki
+    url: http://loki:3100
