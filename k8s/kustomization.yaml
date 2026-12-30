@@ -4,6 +4,7 @@ namespace: stockflow
 resources:
   - app.yaml
   - frontend.yaml
+  - monitoring
 # CI replaces "latest" with the commit SHA it has just published.
 images:
   - name: ghcr.io/yassine-a13/stockflow-devops
