@@ -3,7 +3,6 @@ kind: Deployment
 metadata:
   name: app
 spec:
-  replicas: 1
   revisionHistoryLimit: 5
   selector:
     matchLabels:
@@ -24,12 +23,11 @@ spec:
           image: ghcr.io/yassine-a13/stockflow-devops
           ports:
             - containerPort: 8080
-          env:
-            - name: JAVA_TOOL_OPTIONS
-              value: -XX:MaxRAMPercentage=60
           envFrom:
+            - configMapRef:
+                name: app-config
             - secretRef:
-                name: stockflow-database # created by infra/setup.sh
+                name: stockflow-database # created by Terraform
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -67,3 +65,39 @@ spec:
     app: app
   ports:
     - port: 8080
+---
+# Gives Prometheus the address of every pod, including those not yet ready.
+apiVersion: v1
+kind: Service
+metadata:
+  name: app-metrics
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app: app
+  ports:
+    - port: 8080
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: app
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: app
+  minReplicas: 1
+  maxReplicas: 2
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 80
+  behavior:
+    # Ignores the short CPU peak when Java starts.
+    scaleUp:
+      stabilizationWindowSeconds: 60

@@ -98,6 +98,39 @@ jobs:
           retention-days: 1
           compression-level: 0
 
+  infrastructure:
+    name: Check infrastructure code
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - name: Check Terraform
+        run: |
+          terraform fmt -check -recursive -diff infra/terraform
+          for root in shared platform; do
+            terraform -chdir="infra/terraform/${root}" init -backend=false -input=false
+            terraform -chdir="infra/terraform/${root}" validate
+          done
+
+      - name: Check Ansible
+        working-directory: infra/ansible
+        run: |
+          pipx run --spec ansible-core==2.21.7 ansible-galaxy collection install -r requirements.yml
+          pipx run ansible-lint==26.11.1
+
+      - name: Check Kubernetes manifests
+        run: |
+          for path in overlays/dev overlays/recette overlays/prod monitoring; do
+            kubectl kustomize "k8s/${path}" > /dev/null
+          done
+
   frontend:
     name: Build and scan frontend
     runs-on: ubuntu-latest
@@ -135,7 +168,7 @@ jobs:
 
   publish-ghcr:
     name: Publish images to GHCR
-    needs: [build-and-test, frontend]
+    needs: [build-and-test, frontend, infrastructure]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -180,76 +213,38 @@ jobs:
           publish stockflow "${IMAGE_NAME}"
           publish stockflow-frontend "${IMAGE_NAME}-frontend"
 
-  deploy-aks:
-    name: Deploy to AKS
+  deploy-dev:
+    name: Deploy to dev
     needs: publish-ghcr
-    # Skipped until the variables printed by infra/setup.sh are configured.
-    if: vars.AZURE_CLIENT_ID != ''
-    runs-on: ubuntu-latest
-    environment: production
+    # Skipped until the variables of the Terraform platform are configured.
+    if: vars.AKS_CLUSTER != ''
     permissions:
       contents: read
       id-token: write
-    env:
-      RESOURCE_GROUP: ${{ vars.AKS_RESOURCE_GROUP }}
-      CLUSTER: ${{ vars.AKS_CLUSTER }}
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v6
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: dev
+      version: ${{ github.sha }}
 
-      - name: Log in to Azure
-        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
-        with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  deploy-recette:
+    name: Deploy to recette
+    needs: deploy-dev
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: recette
+      version: ${{ github.sha }}
 
-      - name: Check that the cluster is running
-        id: cluster
-        run: |
-          state="$(az aks show --resource-group "${RESOURCE_GROUP}" --name "${CLUSTER}" --query powerState.code --output tsv)"
-          echo "state=${state}" >> "$GITHUB_OUTPUT"
-          if [ "${state}" != "Running" ]; then
-            echo "::warning::Not deployed: the cluster is ${state}. Start it, then re-run this job."
-          fi
-
-      - name: Deploy
-        if: steps.cluster.outputs.state == 'Running'
-        env:
-          GH_REPOSITORY: ${{ github.repository }}
-        run: |
-          az aks get-credentials --resource-group "${RESOURCE_GROUP}" --name "${CLUSTER}"
-          image="ghcr.io/${GH_REPOSITORY,,}"
-          (cd k8s && kustomize edit set image "${image}:${GITHUB_SHA}" "${image}-frontend:${GITHUB_SHA}")
-          kubectl apply -k k8s
-          for name in app frontend prometheus grafana; do
-            kubectl rollout status "deployment/${name}" --namespace stockflow --timeout=5m
-          done
-
-      # Goes through Nginx, the API and the database.
-      - name: Smoke test
-        if: steps.cluster.outputs.state == 'Running'
-        run: >-
-          kubectl exec deployment/frontend --namespace stockflow --
-          wget -q -O /dev/null -T 10 http://127.0.0.1:8080/api/products
-
-      - name: Check that Prometheus reads the app's metrics
-        if: steps.cluster.outputs.state == 'Running'
-        run: |
-          for _ in {1..12}; do
-            if kubectl exec deployment/prometheus --namespace stockflow -- \
-              wget -q -O - -T 5 'http://127.0.0.1:9090/api/v1/query?query=up%3D%3D1' | grep '"job":"stockflow"'; then
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "::error::Prometheus cannot read the app's metrics."
-          exit 1
-
-      - name: Show diagnostics
-        if: failure() && steps.cluster.outputs.state == 'Running'
-        run: |
-          kubectl get pods,events --namespace stockflow
-          for name in app prometheus grafana; do
-            kubectl logs "deployment/${name}" --namespace stockflow --tail=100 || true
-          done
+  # Waits for the approval required by the "prod" environment in GitHub.
+  deploy-prod:
+    name: Deploy to prod
+    needs: deploy-recette
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: prod
+      version: ${{ github.sha }}

@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - app.yaml
+  - database.yaml
+  - frontend.yaml
+  - network-policies.yaml
+configMapGenerator:
+  - name: app-config
+    literals:
+      - DDL_AUTO=validate
+      - JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=60

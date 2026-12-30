@@ -1,9 +1,7 @@
-# PostgreSQL inside the cluster, applied by setup.sh unless MANAGED_DATABASE=true.
 apiVersion: v1
 kind: Service
 metadata:
   name: database
-  namespace: stockflow
 spec:
   clusterIP: None
   selector:
@@ -15,7 +13,6 @@ apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: database
-  namespace: stockflow
 spec:
   serviceName: database
   replicas: 1

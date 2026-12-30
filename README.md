@@ -85,7 +85,7 @@ Le conteneur applicatif utilise un utilisateur non privilégié. Les identifiant
 
 ## Intégration continue
 
-Le workflow GitHub Actions `.github/workflows/ci.yml` se lance sur chaque push vers `main` et sur les pull requests ciblant `main`. Il installe Java 21, exécute `mvn clean verify`, conserve les rapports JUnit et JaCoCo comme artefact pendant 14 jours, puis analyse les sources et l’image Docker avec Trivy. Une vulnérabilité critique détectée fait échouer le workflow. Après Trivy, SonarCloud analyse les classes et le rapport JaCoCo existants; le job attend le résultat du Quality Gate et échoue s’il est rouge. Les pull requests externes n’exécutent pas SonarCloud, car GitHub ne leur transmet pas `SONAR_TOKEN`. Après réussite de toutes ces étapes, un push vers `main` publie les images de l’API et du frontend dans GHCR avec un tag SHA complet et le tag `latest`. Un job séparé vérifie les types, construit l’image du frontend et l’analyse avec Trivy; aucune image n’est publiée si l’un des deux jobs échoue. Les pull requests ne publient aucune image. Le rapport de couverture est aussi généré localement dans `target/site/jacoco/index.html`.
+Le workflow GitHub Actions `.github/workflows/ci.yml` se lance sur chaque push vers `main` et sur les pull requests ciblant `main`. Il installe Java 21, exécute `mvn clean verify`, conserve les rapports JUnit et JaCoCo comme artefact pendant 14 jours, puis analyse les sources et l’image Docker avec Trivy. Une vulnérabilité critique détectée fait échouer le workflow. Après Trivy, SonarCloud analyse les classes et le rapport JaCoCo existants; le job attend le résultat du Quality Gate et échoue s’il est rouge. Les pull requests externes n’exécutent pas SonarCloud, car GitHub ne leur transmet pas `SONAR_TOKEN`. Après réussite de toutes ces étapes, un push vers `main` publie les images de l’API et du frontend dans GHCR avec un tag SHA complet et le tag `latest`. Un autre job vérifie le code Terraform, Ansible et Kubernetes. Un job séparé vérifie les types, construit l’image du frontend et l’analyse avec Trivy; aucune image n’est publiée si l’un des deux jobs échoue. Les pull requests ne publient aucune image. Le rapport de couverture est aussi généré localement dans `target/site/jacoco/index.html`.
 
 ## Configuration SonarCloud
 
@@ -113,71 +113,90 @@ docker login ghcr.io -u <github-username>
 
 Docker demande le PAT de manière interactive; ne le stockez pas dans le dépôt. Après la première publication, réglez la visibilité du package depuis ses paramètres GitHub selon le mode de distribution souhaité.
 
-## Déploiement sur Azure (AKS)
+## Déploiement sur Azure
 
-`infra/main.bicep` décrit les ressources : un cluster AKS à un nœud, son réseau et l’identité utilisée par GitHub Actions. PostgreSQL s’exécute dans le cluster (`infra/postgres.yaml`), avec ses données sur un disque Azure. Les manifestes Kubernetes sont dans `k8s/`. Après chaque publication sur `main`, le job `deploy-aks` déploie les images du commit et teste l’application. Il est ignoré tant que les variables GitHub ne sont pas configurées.
+| Étape | Outil | Dossier |
+| --- | --- | --- |
+| Créer le réseau, le cluster AKS, les environnements et les identités | Terraform | `infra/terraform/` |
+| Installer l’Ingress, HTTPS, la supervision et les logs | Ansible | `infra/ansible/` |
+| Déployer l’application | GitHub Actions et Kustomize | `k8s/` |
 
-### Première installation
+Les trois environnements partagent un cluster, mais sont isolés : chacun a son espace de noms, sa base PostgreSQL, son mot de passe, ses règles réseau et une identité GitHub limitée à cet espace de noms.
 
-1. Ouvrez [Azure Cloud Shell](https://shell.azure.com) en mode Bash et affichez les régions autorisées pour votre abonnement :
+| Environnement | Adresse | Déploiement |
+| --- | --- | --- |
+| `prod` | `https://<nom>` | Après approbation dans GitHub |
+| `recette` | `https://<nom>:8443` | Automatique |
+| `dev` | `https://<nom>:9443` | Automatique |
 
-   ```bash
-   az policy assignment list --query "[].parameters.listOfAllowedLocations.value" -o json
-   ```
+`<nom>` est la valeur `host_name` affichée par Terraform. L’API n’a pas d’authentification : seules les adresses `ALLOWED_IPS` peuvent ouvrir l’application.
 
-2. Vérifiez qu’une de ces régions propose la taille de nœud `Standard_B2ls_v2`. Les tailles bloquées pour toute la région n’apparaissent pas ; `NotAvailableForSubscription` ne concerne ici que les zones de disponibilité, que ce déploiement n’utilise pas :
+### Installation
 
-   ```bash
-   az vm list-skus --location <region> --size Standard_B2 --output table
-   ```
-
-3. Lancez l’installation avec votre adresse IP publique, visible par exemple sur `https://ifconfig.me` depuis votre navigateur (pas depuis Cloud Shell) :
-
-   ```bash
-   git clone https://github.com/yassine-A13/stockflow-devops.git
-   cd stockflow-devops
-   LOCATION=<region> ALLOWED_IPS=<votre-ip>/32 ./infra/setup.sh
-   ```
-
-   Si `Standard_B2ls_v2` n’est pas disponible, ajoutez `NODE_SIZE=<taille>` (au moins 2 vCPU et 4 Go de mémoire).
-
-4. Créez dans GitHub les variables affichées à la fin, puis relancez tous les jobs de la dernière exécution de `main`.
-
-L’API n’a pas d’authentification : l’adresse publique n’accepte donc que les plages `ALLOWED_IPS`, en HTTP. Relancez le script pour les modifier. Le mot de passe PostgreSQL est généré par le script et conservé uniquement dans le secret Kubernetes `stockflow-database`.
-
-### Base de données
-
-La base du cluster n’a pas de sauvegarde automatique. Pour en faire une :
+Depuis [Azure Cloud Shell](https://shell.azure.com) en mode Bash, avec votre adresse IP publique, visible sur `https://ifconfig.me` depuis votre navigateur :
 
 ```bash
-kubectl exec database-0 --namespace stockflow -- pg_dump -U stockflow stockflow > stockflow.sql
+git clone https://github.com/yassine-A13/stockflow-devops.git
+cd stockflow-devops
+ALLOWED_IPS=<votre-ip>/32 ./infra/terraform/stack.sh up
 ```
 
-Pour utiliser un serveur Azure Database for PostgreSQL à la place, lancez le script avec `MANAGED_DATABASE=true`. Les données existantes ne sont pas transférées. En décembre 2026, Azure refusait la taille B1ms, incluse dans l’offre étudiante, dans les trois régions testées : Spain Central, Belgium Central et Austria East.
+Terraform affiche les changements et demande une confirmation; ajoutez `-auto-approve` pour l’éviter. Son état est stocké et verrouillé dans un compte de stockage Azure. Les mots de passe des bases n’y figurent pas, mais il contient les accès administrateur du cluster : ne partagez pas ce compte de stockage.
 
-### Supervision
+Dans GitHub, créez les environnements `dev`, `recette` et `prod`, avec pour chacun la variable `AZURE_CLIENT_ID` affichée par Terraform. Ajoutez une approbation obligatoire à `prod`. Les variables communes du dépôt sont `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AKS_RESOURCE_GROUP` (`stockflow-platform-rg`) et `AKS_CLUSTER` (`stockflow`).
 
-Prometheus collecte les métriques de l’API (`/actuator/prometheus`) toutes les 15 secondes et les conserve 15 jours. Grafana les affiche dans un tableau de bord : requêtes, erreurs, temps de réponse, mémoire et connexions à la base. Leur configuration est dans `k8s/monitoring/` et le job `deploy-aks` la déploie avec l’application.
-
-Grafana n’a pas d’adresse publique. Ouvrez-le depuis votre poste, avec Azure CLI et `kubectl` installés :
+Pour changer seulement les adresses autorisées ou la configuration du cluster, relancez Ansible :
 
 ```bash
-az login
-az aks get-credentials --resource-group stockflow-rg --name stockflow-aks
-kubectl port-forward service/grafana 3001:3000 --namespace stockflow
+ALLOWED_IPS=<ip-1>/32,<ip-2>/32 ./infra/ansible/configure.sh
 ```
 
-Puis ouvrez `http://localhost:3001`. Le tableau de bord est en lecture seule : pour le modifier, changez `k8s/monitoring/dashboard.json`. Aucune alerte n’est envoyée pour le moment.
+### Détruire et recréer
+
+```bash
+./infra/terraform/stack.sh down -auto-approve && ALLOWED_IPS=<votre-ip>/32 ./infra/terraform/stack.sh up -auto-approve
+```
+
+Les bases de données sont supprimées. L’adresse publique et les identités GitHub sont conservées. Relancez ensuite tous les jobs de la dernière exécution de `main` pour redéployer l’application.
+
+### Revenir à une version précédente
+
+Dans GitHub, ouvrez **Actions > Deploy > Run workflow**, puis choisissez l’environnement et le SHA complet d’un commit déjà publié. Les migrations de base de données ne sont pas annulées.
+
+### Sauvegarder une base
+
+Il n’y a pas de sauvegarde automatique :
+
+```bash
+kubectl exec database-0 --namespace stockflow-prod -- pg_dump -U stockflow stockflow > stockflow.sql
+```
+
+### Supervision, logs et alertes
+
+Prometheus collecte les métriques des trois environnements et les conserve 15 jours. Loki conserve les logs 7 jours. Grafana affiche les deux dans un tableau de bord en lecture seule, sans adresse publique :
+
+```bash
+az aks get-credentials --admin --resource-group stockflow-platform-rg --name stockflow
+kubectl port-forward service/grafana 3001:3000 --namespace monitoring
+```
+
+Puis ouvrez `http://localhost:3001`.
+
+| Alerte | Condition |
+| --- | --- |
+| `ApiDown` | Aucune copie de l’API ne répond pendant 1 minute |
+| `HighErrorRate` | Plus de 5 % d’erreurs serveur |
+| `SlowResponses` | 5 % des requêtes dépassent 300 ms |
+
+Pour recevoir les alertes par e-mail, lancez `configure.sh` avec `ALERT_EMAIL` et `ALERT_SMTP_PASSWORD`. Avec Gmail, créez un mot de passe d’application. Ces valeurs sont conservées uniquement dans un secret Kubernetes.
 
 ### Économiser le crédit étudiant
 
-Arrêtez le cluster, et donc la base, quand vous ne l’utilisez pas :
-
 ```bash
-az aks stop --resource-group stockflow-rg --name stockflow-aks
+az aks stop --resource-group stockflow-platform-rg --name stockflow
 ```
 
-Redémarrez-le avec `az aks start` et les mêmes options. L’équilibreur de charge et le stockage restent facturés pendant l’arrêt. Pour tout supprimer définitivement, y compris les données : `az group delete --name stockflow-rg`.
+Redémarrez avec `az aks start` et les mêmes options. L’équilibreur de charge, l’adresse et les disques restent facturés.
 
 ## API
 

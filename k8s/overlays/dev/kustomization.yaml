@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: stockflow-dev
+resources:
+  - ../../base
+patches:
+  - target:
+      kind: Ingress
+      name: frontend
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value:
+          traefik.ingress.kubernetes.io/router.entrypoints: dev
+# CI replaces "latest" with the version it deploys.
+images:
+  - name: ghcr.io/yassine-a13/stockflow-devops
+    newTag: latest
+  - name: ghcr.io/yassine-a13/stockflow-devops-frontend
+    newTag: latest

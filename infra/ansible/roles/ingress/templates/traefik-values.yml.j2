@@ -1,0 +1,33 @@
+service:
+{% if public_ip is defined %}
+  annotations:
+    service.beta.kubernetes.io/azure-load-balancer-resource-group: {{ shared_resource_group }}
+    service.beta.kubernetes.io/azure-pip-name: {{ public_ip_name }}
+{% endif %}
+  spec:
+    type: LoadBalancer
+    # Keeps the visitor's address, needed to check it against the allowed ones.
+    externalTrafficPolicy: Local
+ports:
+{# One HTTPS port per environment, because Azure gives the address one host name. #}
+{% for name, port, exposed in [('websecure', 8443, 443), ('recette', 8444, 8443), ('dev', 8445, 9443)] %}
+  {{ name }}:
+    port: {{ port }}
+    expose:
+      default: true
+    exposedPort: {{ exposed }}
+    protocol: TCP
+    http:
+      middlewares: [traefik-allowed-ips@kubernetescrd]
+      tls:
+        enabled: true
+{% endfor %}
+resources:
+  requests:
+    cpu: 20m
+    memory: 64Mi
+  limits:
+    memory: 192Mi
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false

@@ -1,0 +1,15 @@
+- name: Configure the StockFlow platform
+  hosts: localhost
+  pre_tasks:
+    - name: Require the allowed IP ranges
+      ansible.builtin.assert:
+        that: allowed_ips | length > 0
+        fail_msg: Set ALLOWED_IPS to the comma-separated CIDR ranges that may open the app.
+  roles:
+    - tools
+    - azure
+    - ingress
+    - monitoring
+  environment:
+    PATH: "{{ tools_dir }}:{{ lookup('env', 'PATH') }}"
+    K8S_AUTH_KUBECONFIG: "{{ kubeconfig | default('') }}"

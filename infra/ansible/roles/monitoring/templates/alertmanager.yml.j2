@@ -1,0 +1,16 @@
+route:
+  receiver: email
+  group_by: [alertname, environment]
+  group_wait: 15s
+  repeat_interval: 4h
+receivers:
+  - name: email
+{% if alert_email and alert_smtp_password %}
+    email_configs:
+      - to: {{ alert_email | to_json }}
+        from: {{ alert_email | to_json }}
+        smarthost: {{ alert_smtp_server }}
+        auth_username: {{ alert_email | to_json }}
+        auth_password: {{ alert_smtp_password | to_json }}
+        send_resolved: true
+{% endif %}

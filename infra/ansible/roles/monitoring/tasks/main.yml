@@ -1,0 +1,36 @@
+- name: Create the monitoring namespace
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Namespace
+    name: monitoring
+
+- name: Look for existing alert settings
+  kubernetes.core.k8s_info:
+    kind: Secret
+    namespace: monitoring
+    name: alertmanager-config
+  register: monitoring_alert_settings
+  no_log: true
+
+# Kept as they are when the script runs again without the e-mail variables.
+- name: Save the alert settings
+  kubernetes.core.k8s:
+    apply: true
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: alertmanager-config
+        namespace: monitoring
+      data:
+        alertmanager.yml: "{{ lookup('template', 'alertmanager.yml.j2') | b64encode }}"
+  when: monitoring_alert_settings.resources | length == 0 or (alert_email | length > 0 and alert_smtp_password | length > 0)
+  notify: Restart Alertmanager
+  no_log: true
+
+- name: Deploy the monitoring
+  kubernetes.core.k8s:
+    definition: "{{ lookup('kubernetes.core.kustomize', dir=playbook_dir ~ '/../../k8s/monitoring', binary_path=tools_dir ~ '/kubectl') }}"
+    apply: true
+    wait: true
+    wait_timeout: 300
